@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Online Quiz Maker</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    background: #f9f9f9;
+    margin: 0; padding: 0;
+    display: flex; flex-direction: column; align-items: center;
+    min-height: 100vh;
+  }
+  header {
+    background: #007bff; color: white;
+    width: 100%; padding: 1rem; text-align: center;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+  }
+  main {
+    flex: 1;
+    width: 90%; max-width: 700px;
+    padding: 1rem;
+    background: white;
+    margin: 1rem 0;
+    box-shadow: 0 0 10px #ccc;
+    border-radius: 8px;
+  }
+  button {
+    background: #007bff; color: white;
+    border: none; padding: 0.5rem 1rem;
+    margin: 0.5rem 0; cursor: pointer;
+    border-radius: 4px;
+    font-weight: bold;
+  }
+  button:hover {
+    background: #0056b3;
+  }
+  h2 {
+    margin-top: 0;
+  }
+  input[type=text], input[type=radio], textarea {
+    width: 100%; padding: 0.5rem; margin: 0.5rem 0 1rem 0;
+    box-sizing: border-box;
+  }
+  .question {
+    margin-bottom: 1.5rem;
+  }
+  .options label {
+    display: block;
+    margin-bottom: 0.5rem;
+    cursor: pointer;
+  }
+  .result {
+    font-weight: bold;
+    margin-top: 1rem;
+  }
+  .hidden {
+    display: none;
+  }
+  #quizList div {
+    border: 1px solid #ccc; padding: 1rem; margin-bottom: 1rem;
+    border-radius: 6px;
+  }
+  #quizList button {
+    width: 100%;
+  }
+  @media(max-width: 480px) {
+    main {
+      width: 95%;
+    }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Online Quiz Maker</h1>
+</header>
+
+<main>
+  <section id="homeSection">
+    <h2>Welcome!</h2>
+    <button onclick="showCreateQuiz()">Create a New Quiz</button>
+    <button onclick="showQuizList()">Take a Quiz</button>
+  </section>
+
+  <section id="createSection" class="hidden">
+    <h2>Create Quiz</h2>
+    <form id="createQuizForm">
+      <label for="quizTitle">Quiz Title:</label>
+      <input type="text" id="quizTitle" name="quizTitle" placeholder="Enter quiz title" required />
+      <div id="questionsContainer">
+        <!-- Questions appended here -->
+      </div>
+      <button type="button" onclick="addQuestion()">Add Question</button>
+      <button type="submit">Save Quiz</button>
+      <button type="button" onclick="backToHome()">Cancel</button>
+    </form>
+  </section>
+
+  <section id="quizListSection" class="hidden">
+    <h2>Available Quizzes</h2>
+    <div id="quizList">No quizzes available.</div>
+    <button onclick="backToHome()">Back</button>
+  </section>
+
+  <section id="takeQuizSection" class="hidden">
+    <h2 id="quizName"></h2>
+    <div id="questionDisplay"></div>
+    <button id="nextBtn" onclick="nextQuestion()">Next</button>
+    <button onclick="backToQuizList()">Back to Quizzes</button>
+    <div class="result hidden" id="finalResult"></div>
+  </section>
+</main>
+
+<script>
+  let quizzes = JSON.parse(localStorage.getItem('quizzes') || '[]');
+  let currentQuiz = null;
+  let currentQuestionIndex = 0;
+  let score = 0;
+
+  function showCreateQuiz() {
+    hideAllSections();
+    document.getElementById('createSection').classList.remove('hidden');
+    document.getElementById('createQuizForm').reset();
+    document.getElementById('questionsContainer').innerHTML = '';
+    addQuestion();
+  }
+
+  function showQuizList() {
+    hideAllSections();
+    document.getElementById('quizListSection').classList.remove('hidden');
+    renderQuizList();
+  }
+
+  function backToHome() {
+    hideAllSections();
+    document.getElementById('homeSection').classList.remove('hidden');
+  }
+
+  function backToQuizList() {
+    showQuizList();
+  }
+
+  function hideAllSections() {
+    ['homeSection', 'createSection', 'quizListSection', 'takeQuizSection'].forEach(id => {
+      document.getElementById(id).classList.add('hidden');
+    });
+    document.getElementById('finalResult').classList.add('hidden');
+  }
+
+  function addQuestion() {
+    const container = document.getElementById('questionsContainer');
+    const qIndex = container.children.length + 1;
+
+    const div = document.createElement('div');
+    div.className = 'question';
+    div.innerHTML = `
+      <label>Question ${qIndex}:</label>
+      <input type="text" name="questionText${qIndex}" placeholder="Enter question" required />
+      <label>Option A:</label><input type="text" name="optionA${qIndex}" placeholder="Option A" required />
+      <label>Option B:</label><input type="text" name="optionB${qIndex}" placeholder="Option B" required />
+      <label>Option C:</label><input type="text" name="optionC${qIndex}" placeholder="Option C" required />
+      <label>Option D:</label><input type="text" name="optionD${qIndex}" placeholder="Option D" required />
+      <label>Correct Answer (A/B/C/D):</label>
+      <input type="text" name="correctAnswer${qIndex}" maxlength="1" pattern="[ABCDabcd]" placeholder="Enter correct option letter" required />
+      <hr />
+    `;
+    container.appendChild(div);
+  }
+
+  document.getElementById('createQuizForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    const form = e.target;
+    const title = form.quizTitle.value.trim();
+    const questions = [];
+
+    const qCount = document.getElementById('questionsContainer').children.length;
+
+    for (let i = 1; i <= qCount; i++) {
+      const questionText = form['questionText' + i].value.trim();
+      const optionA = form['optionA' + i].value.trim();
+      const optionB = form['optionB' + i].value.trim();
+      const optionC = form['optionC' + i].value.trim();
+      const optionD = form['optionD' + i].value.trim();
+      let correct = form['correctAnswer' + i].value.trim().toUpperCase();
+
+      if (!['A','B','C','D'].includes(correct)) {
+        alert(`Correct answer must be A, B, C, or D for question ${i}.`);
+        return;
+      }
+
+      questions.push({
+        questionText, options: { A: optionA, B: optionB, C: optionC, D: optionD }, correctAnswer: correct
+      });
+    }
+
+    quizzes.push({ id: Date.now(), title, questions });
+    localStorage.setItem('quizzes', JSON.stringify(quizzes));
+    alert('Quiz saved!');
+    backToHome();
+  });
+
+  function renderQuizList() {
+    const list = document.getElementById('quizList');
+    list.innerHTML = '';
+    if (quizzes.length === 0) {
+      list.innerHTML = 'No quizzes available.';
+      return;
+    }
+    quizzes.forEach(qz => {
+      const div = document.createElement('div');
+      div.innerHTML = `<strong>${qz.title}</strong> <button onclick="startQuiz(${qz.id})">Take Quiz</button>`;
+      list.appendChild(div);
+    });
+  }
+
+  function startQuiz(id) {
+    currentQuiz = quizzes.find(q => q.id === id);
+    if (!currentQuiz) return;
+    currentQuestionIndex = 0;
+    score = 0;
+    hideAllSections();
+    document.getElementById('takeQuizSection').classList.remove('hidden');
+    document.getElementById('quizName').textContent = currentQuiz.title;
+    document.getElementById('finalResult').classList.add('hidden');
+    showQuestion();
+  }
+
+  function showQuestion() {
+    const question = currentQuiz.questions[currentQuestionIndex];
+    const display = document.getElementById('questionDisplay');
+    display.innerHTML = `
+      <div><strong>Question ${currentQuestionIndex+1} of ${currentQuiz.questions.length}:</strong></div>
+      <div style="margin: 10px 0;">${question.questionText}</div>
+      <div class="options">
+        <label><input type="radio" name="answer" value="A"> A) ${question.options.A}</label>
+        <label><input type="radio" name="answer" value="B"> B) ${question.options.B}</label>
+        <label><input type="radio" name="answer" value="C"> C) ${question.options.C}</label>
+        <label><input type="radio" name="answer" value="D"> D) ${question.options.D}</label>
+      </div>
+      <button onclick="submitAnswer()">Submit Answer</button>
+    `;
+    document.getElementById('nextBtn').style.display = 'none';
+  }
+
+  function submitAnswer() {
+    const selected = document.querySelector('input[name="answer"]:checked');
+    if (!selected) {
+      alert('Choose an answer!');
+      return;
+    }
+    const answer = selected.value;
+    const correct = currentQuiz.questions[currentQuestionIndex].correctAnswer;
+
+    if (answer === correct) {
+      score++;
+      alert('Correct!');
+    } else {
+      alert(`Wrong! Correct answer is ${correct}`);
+    }
+    document.querySelectorAll('input[name="answer"]').forEach(el => el.disabled = true);
+    document.querySelector('button[onclick="submitAnswer()"]').disabled = true;
+
+    if (currentQuestionIndex < currentQuiz.questions.length - 1) {
+      document.getElementById('nextBtn').style.display = 'inline-block';
+    } else {
+      document.getElementById('finalResult').classList.remove('hidden');
+      document.getElementById('finalResult').textContent = `Quiz Completed! Your score: ${score} / ${currentQuiz.questions.length}`;
+    }
+  }
+
+  function nextQuestion() {
+    currentQuestionIndex++;
+    showQuestion();
+  }
+
+  // Start on home
+  backToHome();
+</script>
+
+</body>
+</html>
